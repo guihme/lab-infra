@@ -1,0 +1,15 @@
+# Segredos e configuração local
+.env
+*.pem
+*.key
+kubeconfig*
+
+# Builds
+target/
+*.war
+*.jar
+vendor/
+node_modules/
+
+# Sistema
+.DS_Store
