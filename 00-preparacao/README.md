@@ -42,7 +42,7 @@ VM Linux acessada por SSH com chave, Docker Engine oficial instalado e snapshot 
 - **Causa:** foram duas.
   1. Editei o `ssh_config`, que configura o **cliente** (conexões que saem da máquina), em vez do `sshd_config`, que configura o **servidor** (conexões que entram).
   2. O arquivo `50-cloud-init.conf`, criado na instalação, define `PasswordAuthentication yes`. O `sshd_config` inclui a pasta `sshd_config.d/` logo no início, e no SSH **o primeiro valor encontrado vence**. Então, mesmo corrigindo o arquivo principal, o valor do cloud-init continuaria valendo.
-- **Correção:** desfiz a mudança no `ssh_config` e _(descreva aqui qual arquivo do `sshd_config.d/` você criou ou alterou)_. Depois validei e recarreguei:
+- **Correção:** desfiz a mudança no `ssh_config` e troquei `yes` por `no` no `/etc/ssh/sshd_config.d/50-cloud-init.conf`. Depois validei e recarreguei:
 
   ```
   $ sudo sshd -t
