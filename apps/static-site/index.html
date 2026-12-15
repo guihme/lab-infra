@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lab-infra</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 48px auto; padding: 0 16px; color: #1d2430; line-height: 1.5; }
+  h1 { margin-bottom: 4px; }
+  .sub { color: #667085; margin-top: 0; }
+  ul { padding-left: 20px; }
+  code { background: #f3f6f9; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<h1>lab-infra</h1>
+<p class="sub">Página estática servida direto pelo Nginx.</p>
+
+<p>Se você está vendo esta página, o Nginx está respondendo. As outras apps do lab ficam atrás dele:</p>
+<ul>
+  <li><a href="/php/">php-app</a>: upload de arquivos com Postgres</li>
+  <li><a href="/java/">java-app</a>: Spring Boot no Tomcat</li>
+</ul>
+
+<p>Os caminhos <code>/php/</code> e <code>/java/</code> só funcionam depois que o proxy reverso estiver configurado (etapa 3).</p>
+</body>
+</html>
