@@ -1,0 +1,33 @@
+name: lab-jenkins
+
+services:
+  jenkins:
+    build: .
+    image: lab/jenkins:local
+    container_name: jenkins          # nome fixo: a pipeline usa --volumes-from jenkins
+    ports:
+      - "8080:8080"
+    environment:
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:?defina no .env}
+      REGISTRY_USER: ${REGISTRY_USER}
+      REGISTRY_PASSWORD: ${REGISTRY_PASSWORD}
+      PHP_DB_PASSWORD: ${PHP_DB_PASSWORD}
+      SONAR_TOKEN: ${SONAR_TOKEN}
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      # RISCO: quem controla o socket controla o dockerd, que roda como root no host.
+      # Todo job deste Jenkins tem, na prática, root na VM. Aceitável só no lab.
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add:
+      - "${DOCKER_GID:-984}"          # gid do grupo docker do HOST, para o usuário jenkins usar o socket
+    mem_limit: 1536m
+    networks: [ci]
+    restart: unless-stopped
+
+volumes:
+  jenkins_home:
+
+networks:
+  ci:
+    name: lab-ci
+    external: true

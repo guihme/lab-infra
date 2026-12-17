@@ -1,0 +1,113 @@
+// Pipeline da app PHP: testes -> Sonar -> quality gate -> build -> push -> deploy -> smoke test
+pipeline {
+  agent any
+
+  options {
+    timestamps()
+    disableConcurrentBuilds()
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+  }
+
+  // A VM não é acessível pelo GitHub, então não há webhook: o Jenkins consulta o repositório a cada ~2 min.
+  triggers { pollSCM('H/2 * * * *') }
+
+  parameters {
+    choice(name: 'AMBIENTE', choices: ['desenv', 'homolog'], description: 'Onde fazer o deploy')
+  }
+
+  environment {
+    APP_DIR  = 'apps/php-app'
+    REGISTRY = 'registry.lab:5000'
+    IMAGE    = 'registry.lab:5000/lab/php-app'
+    HOST_IP  = '192.168.64.4'
+  }
+
+  stages {
+    stage('Preparar') {
+      steps {
+        script {
+          env.TAG   = "${env.BUILD_NUMBER}-${env.GIT_COMMIT.take(7)}"
+          env.PORTA = params.AMBIENTE == 'homolog' ? '8102' : '8101'
+        }
+        echo "Imagem ${env.IMAGE}:${env.TAG} -> ${params.AMBIENTE} (porta ${env.PORTA})"
+      }
+    }
+
+    stage('Testes') {
+      steps {
+        // --volumes-from: o container enxerga o workspace no MESMO caminho que o Jenkins.
+        // --user: os arquivos gerados ficam com o dono do Jenkins, não root.
+        sh '''
+          docker run --rm --volumes-from jenkins -w "$WORKSPACE/$APP_DIR" --user "$(id -u):$(id -g)" \
+            php:8.3-cli sh -c 'for f in *.php; do php -l "$f" || exit 1; done'
+        '''
+      }
+    }
+
+    stage('Análise Sonar') {
+      steps {
+        withSonarQubeEnv('sonar') {
+          sh '''
+            docker run --rm --network lab-ci --volumes-from jenkins -w "$WORKSPACE" --user "$(id -u):$(id -g)" \
+              -e SONAR_HOST_URL -e SONAR_TOKEN="$SONAR_AUTH_TOKEN" -e SONAR_USER_HOME="$WORKSPACE/.sonar" \
+              sonarsource/sonar-scanner-cli \
+              -Dsonar.projectKey=php-app -Dsonar.projectName=php-app \
+              -Dsonar.sources="$APP_DIR" -Dsonar.projectVersion="$TAG"
+          '''
+        }
+      }
+    }
+
+    stage('Quality gate') {
+      steps {
+        timeout(time: 5, unit: 'MINUTES') {
+          waitForQualityGate abortPipeline: true
+        }
+      }
+    }
+
+    stage('Build') {
+      steps {
+        sh 'docker build -t "$IMAGE:$TAG" "$APP_DIR"'
+      }
+    }
+
+    stage('Push') {
+      steps {
+        // A senha só existe dentro deste bloco e aparece como **** no log.
+        withCredentials([usernamePassword(credentialsId: 'registry', usernameVariable: 'REG_USER', passwordVariable: 'REG_PASS')]) {
+          sh '''
+            echo "$REG_PASS" | docker login "$REGISTRY" -u "$REG_USER" --password-stdin
+            docker push "$IMAGE:$TAG"
+            docker tag "$IMAGE:$TAG" "$IMAGE:$AMBIENTE"
+            docker push "$IMAGE:$AMBIENTE"
+          '''
+        }
+      }
+    }
+
+    stage('Deploy') {
+      steps {
+        withCredentials([string(credentialsId: 'php-db-password', variable: 'DB_PASSWORD')]) {
+          sh 'docker compose -p "php-$AMBIENTE" -f "$APP_DIR/deploy/compose.yaml" up -d --wait'
+        }
+      }
+    }
+
+    stage('Smoke test') {
+      steps {
+        sh 'curl -fsS -o /dev/null -w "HTTP %{http_code}\\n" "http://$HOST_IP:$PORTA/"'
+      }
+    }
+  }
+
+  post {
+    always {
+      sh 'docker logout "$REGISTRY" || true'
+      // Sem o wipe adiado: se não conseguir apagar, o build mostra o erro na hora.
+      cleanWs(disableDeferredWipeout: true, notFailBuild: false)
+    }
+    success { echo "Deploy de ${env.TAG} em ${params.AMBIENTE}: http://${env.HOST_IP}:${env.PORTA}/" }
+    failure { echo 'Falhou: veja o Console Output, o estágio em vermelho e a primeira linha de erro.' }
+  }
+}

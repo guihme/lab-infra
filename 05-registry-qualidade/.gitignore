@@ -1,0 +1,4 @@
+certs/*
+!certs/.gitkeep
+auth/*
+!auth/.gitkeep

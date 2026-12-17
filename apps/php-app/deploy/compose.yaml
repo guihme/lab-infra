@@ -1,0 +1,37 @@
+# Usado pela pipeline: docker compose -p php-<ambiente> up -d
+# IMAGE, TAG, PORTA e DB_PASSWORD vêm do ambiente do Jenkins.
+services:
+  php:
+    image: ${IMAGE}:${TAG}
+    environment:
+      DB_HOST: db
+      DB_NAME: lab
+      DB_USER: lab
+      DB_PASSWORD: ${DB_PASSWORD:?senha do banco}
+    ports:
+      - "${PORTA}:80"
+    volumes:
+      - uploads:/dados/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 256m
+    restart: unless-stopped
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: lab
+      POSTGRES_USER: lab
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lab -d lab"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  uploads:
+  pgdata:

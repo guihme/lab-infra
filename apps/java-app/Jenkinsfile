@@ -1,0 +1,115 @@
+// Pipeline da app Java: testes (Maven) -> Sonar -> quality gate -> build -> push -> deploy -> smoke test
+pipeline {
+  agent any
+
+  options {
+    timestamps()
+    disableConcurrentBuilds()
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+  }
+
+  triggers { pollSCM('H/2 * * * *') }
+
+  parameters {
+    choice(name: 'AMBIENTE', choices: ['desenv', 'homolog'], description: 'Onde fazer o deploy')
+  }
+
+  environment {
+    APP_DIR  = 'apps/java-app'
+    REGISTRY = 'registry.lab:5000'
+    IMAGE    = 'registry.lab:5000/lab/java-app'
+    HOST_IP  = '192.168.64.4'
+  }
+
+  stages {
+    stage('Preparar') {
+      steps {
+        script {
+          env.TAG   = "${env.BUILD_NUMBER}-${env.GIT_COMMIT.take(7)}"
+          env.PORTA = params.AMBIENTE == 'homolog' ? '8112' : '8111'
+        }
+        echo "Imagem ${env.IMAGE}:${env.TAG} -> ${params.AMBIENTE} (porta ${env.PORTA})"
+      }
+    }
+
+    stage('Testes') {
+      steps {
+        // Cache do Maven no jenkins_home, para não baixar tudo a cada build.
+        sh '''
+          docker run --rm --volumes-from jenkins -w "$WORKSPACE/$APP_DIR" \
+            maven:3-eclipse-temurin-21 \
+            mvn -B -q -Dmaven.repo.local=/var/jenkins_home/.m2-cache test
+        '''
+      }
+      post {
+        always { junit allowEmptyResults: true, testResults: 'apps/java-app/target/surefire-reports/*.xml' }
+      }
+    }
+
+    stage('Análise Sonar') {
+      steps {
+        withSonarQubeEnv('sonar') {
+          sh '''
+            docker run --rm --network lab-ci --volumes-from jenkins -w "$WORKSPACE" --user "$(id -u):$(id -g)" \
+              -e SONAR_HOST_URL -e SONAR_TOKEN="$SONAR_AUTH_TOKEN" -e SONAR_USER_HOME="$WORKSPACE/.sonar" \
+              sonarsource/sonar-scanner-cli \
+              -Dsonar.projectKey=java-app -Dsonar.projectName=java-app \
+              -Dsonar.sources="$APP_DIR/src/main" -Dsonar.tests="$APP_DIR/src/test" \
+              -Dsonar.java.binaries="$APP_DIR/target/classes" -Dsonar.projectVersion="$TAG"
+          '''
+        }
+      }
+    }
+
+    stage('Quality gate') {
+      steps {
+        timeout(time: 5, unit: 'MINUTES') {
+          waitForQualityGate abortPipeline: true
+        }
+      }
+    }
+
+    stage('Build') {
+      steps {
+        sh 'docker build -t "$IMAGE:$TAG" "$APP_DIR"'
+      }
+    }
+
+    stage('Push') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'registry', usernameVariable: 'REG_USER', passwordVariable: 'REG_PASS')]) {
+          sh '''
+            echo "$REG_PASS" | docker login "$REGISTRY" -u "$REG_USER" --password-stdin
+            docker push "$IMAGE:$TAG"
+            docker tag "$IMAGE:$TAG" "$IMAGE:$AMBIENTE"
+            docker push "$IMAGE:$AMBIENTE"
+          '''
+        }
+      }
+    }
+
+    stage('Deploy') {
+      steps {
+        sh 'docker compose -p "java-$AMBIENTE" -f "$APP_DIR/deploy/compose.yaml" up -d'
+      }
+    }
+
+    stage('Smoke test') {
+      steps {
+        // O Tomcat leva alguns segundos para fazer o deploy do WAR.
+        retry(10) {
+          sleep 3
+          sh 'curl -fsS "http://$HOST_IP:$PORTA/java/info"'
+        }
+      }
+    }
+  }
+
+  post {
+    always {
+      sh 'docker logout "$REGISTRY" || true'
+      cleanWs(disableDeferredWipeout: true, notFailBuild: false)
+    }
+    success { echo "Deploy de ${env.TAG} em ${params.AMBIENTE}: http://${env.HOST_IP}:${env.PORTA}/java/" }
+  }
+}

@@ -1,0 +1,64 @@
+# Jenkins Configuration as Code. Os segredos vêm de variáveis de ambiente (.env), nunca daqui.
+jenkins:
+  systemMessage: "Lab de infraestrutura"
+  numExecutors: 2
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          password: ${JENKINS_ADMIN_PASSWORD}
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - usernamePassword:
+              scope: GLOBAL
+              id: registry
+              description: Registry privado (registry.lab:5000)
+              username: ${REGISTRY_USER}
+              password: ${REGISTRY_PASSWORD}
+          - string:
+              scope: GLOBAL
+              id: php-db-password
+              description: Senha do Postgres da app PHP
+              secret: ${PHP_DB_PASSWORD}
+          - string:
+              scope: GLOBAL
+              id: sonar-token
+              description: Token do SonarQube
+              secret: ${SONAR_TOKEN}
+
+unclassified:
+  location:
+    url: http://192.168.64.4:8080/
+  sonarGlobalConfiguration:
+    buildWrapperEnabled: true
+    installations:
+      - name: sonar
+        serverUrl: http://sonarqube:9000
+        credentialsId: sonar-token
+
+jobs:
+  - script: |
+      ['php-app', 'java-app'].each { app ->
+        pipelineJob(app) {
+          description("Pipeline da ${app}: Jenkinsfile em apps/${app}/Jenkinsfile")
+          definition {
+            cpsScm {
+              scm {
+                git {
+                  remote { url('https://github.com/guihme/lab-infra.git') }
+                  branch('*/main')
+                }
+              }
+              scriptPath("apps/${app}/Jenkinsfile")
+              lightweight(true)
+            }
+          }
+        }
+      }

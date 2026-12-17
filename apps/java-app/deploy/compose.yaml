@@ -1,0 +1,10 @@
+# Usado pela pipeline: docker compose -p java-<ambiente> up -d
+services:
+  tomcat:
+    image: ${IMAGE}:${TAG}
+    environment:
+      CATALINA_OPTS: "-Xms128m -Xmx256m"
+    ports:
+      - "${PORTA}:8080"
+    mem_limit: 512m
+    restart: unless-stopped
