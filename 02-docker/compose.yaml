@@ -1,0 +1,42 @@
+name: lab-docker
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: lab
+      POSTGRES_USER: lab
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data      # volume nomeado: o Docker gerencia
+    networks: [lab]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lab -d lab"]
+      interval: 10s
+      retries: 5
+
+  php:
+    build: ../apps/php-app
+    image: lab/php-app:local
+    environment:
+      DB_HOST: db                             # nome do serviço, resolvido pelo DNS da rede
+      DB_NAME: lab
+      DB_USER: lab
+      DB_PASSWORD: ${DB_PASSWORD}
+      UPLOAD_DIR: /dados/uploads
+    volumes:
+      - ./uploads:/dados/uploads              # bind mount: pasta do host
+    ports:
+      - "8081:80"
+    networks: [lab]
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 256m
+    cpus: 0.5
+
+volumes:
+  pgdata:
+
+networks:
+  lab:
