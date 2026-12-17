@@ -1,0 +1,3 @@
+# URL amigável: /lento/30 -> lento.php?segundos=30 (precisa de mod_rewrite e AllowOverride)
+RewriteEngine On
+RewriteRule ^lento/([0-9]+)$ lento.php?segundos=$1 [L,QSA]

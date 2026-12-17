@@ -8,10 +8,13 @@ RUN apt-get update \
 FROM php:8.3-apache
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libpq5 \
- && rm -rf /var/lib/apt/lists/*
+ && rm -rf /var/lib/apt/lists/* \
+ && a2enmod rewrite remoteip
 COPY --from=build /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/
 COPY --from=build /usr/local/etc/php/conf.d/docker-php-ext-pdo_pgsql.ini /usr/local/etc/php/conf.d/
-COPY index.php /var/www/html/
+COPY conf/uploads.ini /usr/local/etc/php/conf.d/
+COPY conf/lab.conf /etc/apache2/conf-enabled/
+COPY index.php lento.php .htaccess /var/www/html/
 RUN mkdir -p /dados/uploads && chown www-data:www-data /dados/uploads
 HEALTHCHECK --interval=15s --timeout=3s --retries=3 \
   CMD curl -fsS http://localhost/ -o /dev/null || exit 1

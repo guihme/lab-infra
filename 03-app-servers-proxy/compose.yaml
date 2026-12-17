@@ -1,0 +1,62 @@
+name: lab-proxy
+
+services:
+  nginx:
+    image: nginx:1.29-alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/lab.conf:/etc/nginx/conf.d/default.conf:ro
+      - ../apps/static-site:/usr/share/nginx/html:ro
+    networks: [lab]
+    depends_on: [php, legado, tomcat]
+
+  php:
+    build: ../apps/php-app
+    image: lab/php-app:local
+    environment:
+      DB_HOST: db
+      DB_NAME: lab
+      DB_USER: lab
+      DB_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no .env}
+    volumes:
+      - uploads:/dados/uploads             # volume nomeado: herda o dono www-data da imagem
+    networks: [lab]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  legado:
+    image: php:5.6-apache
+    volumes:
+      - ../apps/legado-php56:/var/www/html:ro
+    networks: [lab]
+
+  tomcat:
+    build: ../apps/java-app
+    image: lab/java-app:local
+    environment:
+      CATALINA_OPTS: "-Xms128m -Xmx256m"
+    mem_limit: 512m
+    networks: [lab]
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: lab
+      POSTGRES_USER: lab
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [lab]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lab -d lab"]
+      interval: 10s
+      retries: 5
+
+volumes:
+  pgdata:
+  uploads:
+
+networks:
+  lab:
