@@ -9,7 +9,9 @@ FROM php:8.3-apache
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libpq5 \
  && rm -rf /var/lib/apt/lists/* \
- && a2enmod rewrite remoteip
+ && a2enmod rewrite remoteip \
+ && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+# A imagem oficial vem SEM php.ini: display_errors cai em STDOUT e o aviso vai para o usuário.
 COPY --from=build /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/
 COPY --from=build /usr/local/etc/php/conf.d/docker-php-ext-pdo_pgsql.ini /usr/local/etc/php/conf.d/
 COPY conf/uploads.ini /usr/local/etc/php/conf.d/
