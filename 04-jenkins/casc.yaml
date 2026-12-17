@@ -47,7 +47,7 @@ jobs:
   - script: |
       ['php-app', 'java-app'].each { app ->
         pipelineJob(app) {
-          description("Pipeline da ${app}: Jenkinsfile em apps/${app}/Jenkinsfile")
+          description("Pipeline da ^${app}: Jenkinsfile em apps/^${app}/Jenkinsfile")
           definition {
             cpsScm {
               scm {
@@ -56,7 +56,7 @@ jobs:
                   branch('*/main')
                 }
               }
-              scriptPath("apps/${app}/Jenkinsfile")
+              scriptPath("apps/^${app}/Jenkinsfile")
               lightweight(true)
             }
           }
