@@ -52,7 +52,7 @@ pipeline {
           sh '''
             docker run --rm --network lab-ci --volumes-from jenkins -w "$WORKSPACE" --user "$(id -u):$(id -g)" \
               -e SONAR_HOST_URL -e SONAR_TOKEN="$SONAR_AUTH_TOKEN" -e SONAR_USER_HOME="$WORKSPACE/.sonar" \
-              sonarsource/sonar-scanner-cli \
+              lab/sonar-scanner:8.5 \
               -Dsonar.projectKey=java-app -Dsonar.projectName=java-app \
               -Dsonar.sources="$APP_DIR/src/main" -Dsonar.tests="$APP_DIR/src/test" \
               -Dsonar.java.binaries="$APP_DIR/target/classes" -Dsonar.projectVersion="$TAG"
