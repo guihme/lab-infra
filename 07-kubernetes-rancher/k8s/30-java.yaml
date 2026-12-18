@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: java
+  namespace: lab
+  labels: { app: java }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: java }
+  template:
+    metadata:
+      labels: { app: java }
+    spec:
+      imagePullSecrets:
+        - name: registry-lab
+      containers:
+        - name: tomcat
+          image: registry.lab:5000/lab/java-app:2-440c5ee
+          env:
+            # Heap ~75% do limite do container: sobra espaço para metaspace, threads e buffers.
+            - name: CATALINA_OPTS
+              value: "-Xms128m -Xmx384m"
+          ports:
+            - containerPort: 8080
+          startupProbe:         # dá tempo para o deploy do WAR antes da liveness começar a valer
+            httpGet: { path: /java/hello, port: 8080 }
+            periodSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            httpGet: { path: /java/hello, port: 8080 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /java/hello, port: 8080 }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 100m,  memory: 384Mi }
+            limits:   { cpu: "1",   memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: java
+  namespace: lab
+spec:
+  selector: { app: java }
+  ports:
+    - port: 8080
+      targetPort: 8080
