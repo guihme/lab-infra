@@ -25,18 +25,23 @@ pipeline {
     stage('Preparar') {
       steps {
         script {
+          // No 1º build os parâmetros ainda não existem (o Jenkins só os conhece depois de ler o
+          // Jenkinsfile), então params.AMBIENTE vem nulo. Sem este padrão, a tag sai vazia.
+          env.AMBIENTE = params.AMBIENTE ?: 'desenv'
           env.TAG   = "${env.BUILD_NUMBER}-${env.GIT_COMMIT.take(7)}"
-          env.PORTA = params.AMBIENTE == 'homolog' ? '8112' : '8111'
+          env.PORTA = env.AMBIENTE == 'homolog' ? '8112' : '8111'
         }
-        echo "Imagem ${env.IMAGE}:${env.TAG} -> ${params.AMBIENTE} (porta ${env.PORTA})"
+        echo "Imagem ${env.IMAGE}:${env.TAG} -> ${env.AMBIENTE} (porta ${env.PORTA})"
       }
     }
 
     stage('Testes') {
       steps {
         // Cache do Maven no jenkins_home, para não baixar tudo a cada build.
+        // --user: sem ele o Maven roda como root e o target/ fica de root, quebrando o cleanWs.
         sh '''
-          docker run --rm --volumes-from jenkins -w "$WORKSPACE/$APP_DIR" \
+          docker run --rm --volumes-from jenkins -w "$WORKSPACE/$APP_DIR" --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e MAVEN_CONFIG=/tmp/.m2 \
             maven:3-eclipse-temurin-21 \
             mvn -B -q -Dmaven.repo.local=/var/jenkins_home/.m2-cache test
         '''
@@ -110,6 +115,6 @@ pipeline {
       sh 'docker logout "$REGISTRY" || true'
       cleanWs(disableDeferredWipeout: true, notFailBuild: false)
     }
-    success { echo "Deploy de ${env.TAG} em ${params.AMBIENTE}: http://${env.HOST_IP}:${env.PORTA}/java/" }
+    success { echo "Deploy de ${env.TAG} em ${env.AMBIENTE}: http://${env.HOST_IP}:${env.PORTA}/java/" }
   }
 }
