@@ -22,8 +22,8 @@ Laboratório pessoal para praticar operação de infraestrutura e middleware: su
 | 01 | [Linux de operação](01-linux/) | ✅ |
 | 02 | [Docker como operador](02-docker/) | ✅ |
 | 03 | [Servidores de aplicação e proxy](03-app-servers-proxy/) | ✅ |
-| 04 | [Jenkins](04-jenkins/) | ⬜ |
-| 05 | [Registry e qualidade](05-registry-qualidade/) | ⬜ |
+| 04 | [Jenkins](04-jenkins/) | ✅ |
+| 05 | [Registry e qualidade](05-registry-qualidade/) | ✅ |
 | 06 | [GitLab CI](06-gitlab-ci/) | ⬜ |
 | 07 | [Kubernetes e Rancher](07-kubernetes-rancher/) | ⬜ |
 | 08 | [Observabilidade](08-observabilidade/) | ⬜ |
